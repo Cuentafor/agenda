@@ -851,6 +851,8 @@ function abrirActividad(actId, borrador, fecha, modo){
   const d = b0.d || (a ? clone(a) : {ini:"",fin:"",nombre:"",tipo:t0?.id||"",emoji:t0?.emoji||""});
   let emojiManual = b0.emojiManual ?? !!(editando && d.emoji && d.emoji !== tipo(d.tipo).emoji);
   const diasSel = new Set(b0.dias || (editando ? [] : [ui.dia]));
+  let unaVez = b0.unaVez ?? false;               // nueva actividad solo para la fecha que se está viendo
+  const fechaNueva = fechaDia(ui.dia);
   abrir(`
     <h3>${editando ? "Editar actividad" : "Nueva actividad"}</h3>
     ${editando && recurrente(a) ? `<div class="vistas seg"><button type="button" id="segSolo" aria-pressed="false">Solo el ${esc(fmtLarga(fecha))}</button><button type="button" aria-pressed="true">${a.fechas ? "Todas las fechas" : "Todas las semanas"}</button></div>` : ""}
@@ -866,11 +868,13 @@ function abrirActividad(actId, borrador, fecha, modo){
       <div class="opciones" id="fTipos"></div>
       <label class="f">Icono</label>
       <div id="fEmoji"></div>
-      ${a && a.fechas ? `<div class="aviso-fechas">📅 Esta actividad solo ocurre en <b>fechas concretas</b> (calendario importado). Los cambios de hora, nombre, tipo o icono se aplican a todas sus fechas.</div>` : `
-      <label class="f">${editando ? "Copiar también a otros días" : "Días"}</label>
-      <div class="dias" id="fDias"></div>`}
+      ${a && a.fechas && a.fechas.length===1 ? `<div class="aviso-fechas">📅 Solo el <b>${esc(fmtLarga(new Date(a.fechas[0]+"T12:00")))}</b>. No se repite.</div>` : a && a.fechas ? `<div class="aviso-fechas">📅 Esta actividad solo ocurre en <b>fechas concretas</b> (calendario importado). Los cambios de hora, nombre, tipo o icono se aplican a todas sus fechas.</div>` : `
+      ${editando ? "" : `<label class="f">¿Cuándo?</label>
+      <div class="vistas seg" id="fCuando"><button type="button" data-v="0">🔁 Cada semana</button><button type="button" data-v="1">📅 Solo el ${esc(fmtLarga(fechaNueva))}</button></div>`}
+      <div id="fDiasBox"><label class="f">${editando ? "Copiar también a otros días" : "Días"}</label>
+      <div class="dias" id="fDias"></div></div>`}
       <div class="err" id="fErr"></div>
-      ${editando ? `<div class="acciones"><button type="button" class="btn peligro" id="fDel">${a && a.fechas ? "Borrar todas las fechas" : "Borrar actividad"}</button></div>` : ""}
+      ${editando ? `<div class="acciones"><button type="button" class="btn peligro" id="fDel">${a && a.fechas && a.fechas.length>1 ? "Borrar todas las fechas" : "Borrar actividad"}</button></div>` : ""}
       <div class="pie">
         <button type="button" class="btn" id="fCancel">Cancelar</button>
         <button type="submit" class="btn pri">Guardar</button>
@@ -902,7 +906,7 @@ function abrirActividad(actId, borrador, fecha, modo){
   const nb = document.createElement("button"); nb.type="button"; nb.className="op nuevo"; nb.textContent="＋ Nuevo tipo";
   nb.onclick = ()=>{
     leerForm();
-    const volver = { d, emojiManual, dias:[...diasSel] };
+    const volver = { d, emojiManual, dias:[...diasSel], unaVez };
     abrirTipo(null, {
       alGuardar: nid=>{ const t = tipo(nid); volver.d.tipo = nid; if (!volver.emojiManual && t.emoji) volver.d.emoji = t.emoji; abrirActividad(actId, volver); },
       alVolver: ()=>abrirActividad(actId, volver)
@@ -917,6 +921,14 @@ function abrirActividad(actId, borrador, fecha, modo){
     b.onclick = ()=>{ diasSel.has(i)?diasSel.delete(i):diasSel.add(i); b.setAttribute("aria-pressed", diasSel.has(i)); };
     dw.appendChild(b);
   });
+  if ($("fCuando")){
+    const pintarCuando = ()=>{
+      [...$("fCuando").children].forEach(b=>b.setAttribute("aria-pressed", (b.dataset.v==="1")===unaVez));
+      $("fDiasBox").style.display = unaVez ? "none" : "";
+    };
+    [...$("fCuando").children].forEach(b=>b.onclick = ()=>{ unaVez = b.dataset.v==="1"; pintarCuando(); });
+    pintarCuando();
+  }
   $("fCancel").onclick = cerrar;
   const pid = p.id, dia = ui.dia;
   if (editando) botonBorrar($("fDel"), ()=>{
@@ -935,8 +947,9 @@ function abrirActividad(actId, borrador, fecha, modo){
     if (!nuevo.nombre) return fallo("Escribe el nombre de la actividad.", $("fNombre"));
     if (!nuevo.ini) return fallo("Pon la hora de inicio.", $("fIni"));
     if (nuevo.fin && nuevo.fin === nuevo.ini) return fallo("La hora de fin no puede ser igual a la de inicio.", $("fFin"));
-    if (!editando && !diasSel.size) return fallo("Elige al menos un día.");
-    const dias = [...diasSel];
+    if (!editando && !unaVez && !diasSel.size) return fallo("Elige al menos un día.");
+    const dias = !editando && unaVez ? [ui.dia] : [...diasSel];
+    if (!editando && unaVez) nuevo.fechas = [iso(fechaNueva)];
     const copias = dias.map(()=>uid());
     cambiar(s=>{
       const pp = s.personas.find(x=>x.id===pid); if(!pp) return;
@@ -953,7 +966,7 @@ function abrirActividad(actId, borrador, fecha, modo){
       pp.dias.forEach(l=>l.sort((x,y)=>min(x.ini)-min(y.ini)));
     });
     cerrar();
-    estado(dias.length > 1 ? `Añadida en ${dias.length} días ✓` : "Guardado ✓");
+    estado(unaVez && !editando ? `Añadida solo el ${fmtCorta(fechaNueva)} ✓` : dias.length > 1 ? `Añadida en ${dias.length} días ✓` : "Guardado ✓");
   };
   if (!editando && !borrador) setTimeout(()=>$("fNombre")?.focus(), 50);
 }
