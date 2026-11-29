@@ -242,6 +242,22 @@
     .mes{max-width:900px} .mes-c{aspect-ratio:1/.62;align-items:flex-start;padding:6px 8px} .mes-c .dots{justify-content:flex-start} .mes-c .dots i{width:9px;height:9px}
     .ano-d{font-size:.7rem}
   }
+  .libre-card{opacity:.75;border-style:dashed !important}
+  .libre-card .bar{background:var(--muted) !important}
+  .nt{font-size:.78rem;font-weight:700;color:var(--muted);line-height:1.2}
+  .libre-card .nt{text-decoration:line-through}
+  .vistas.seg{margin:0 0 6px;grid-template-columns:1fr 1fr}
+  .vistas.seg button{font-size:.82rem;padding:8px 4px}
+  .sd-orig{display:flex;align-items:center;gap:12px;background:var(--bg);border-radius:12px;padding:10px 12px;margin-top:8px}
+  .sd-orig span{font-size:1.5rem}
+  .sd-orig div{display:flex;flex-direction:column}
+  .sd-orig small{color:var(--muted);font-weight:700}
+  .sd-modos{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .sd-modos button{border:1.5px solid var(--line);background:var(--bg);border-radius:14px;padding:14px 8px;font-weight:800;display:flex;flex-direction:column;align-items:center;gap:4px}
+  .sd-modos button span{font-size:1.6rem}
+  .sd-modos button[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in srgb, var(--accent) 12%, var(--card))}
+  .ano-d.libre-d{background:repeating-linear-gradient(45deg, var(--line), var(--line) 2px, transparent 2px, transparent 5px);color:var(--muted)}
+  .ano-d.cambiado{box-shadow:inset 0 0 0 2px #fff8}
   .op.nuevo{color:var(--accent);border:1.5px dashed var(--accent);background:transparent}
 </style>
 </head>
@@ -349,10 +365,13 @@ const pad2 = n => String(n).padStart(2,"0");
 const iso = d => `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
 function lunesDe(off){ const d = now(); d.setHours(0,0,0,0); d.setDate(d.getDate() - hoyIdx() + 7*off); return d; }
 function fechaDia(i, off){ const d = lunesDe(off ?? semana); d.setDate(d.getDate()+i); return d; }
-const ocurre = (a, fecha) => !Array.isArray(a.fechas) || a.fechas.includes(iso(fecha));
+const ocurre = (a, fecha) => { const f = iso(fecha); return (!Array.isArray(a.fechas) || a.fechas.includes(f)) && !(Array.isArray(a.excepto) && a.excepto.includes(f)); };
+// Una actividad es «recurrente» si se repite (semanal o varias fechas); los cambios de un solo día llevan «origen»
+const recurrente = a => !a.origen && (!Array.isArray(a.fechas) || a.fechas.length > 1);
 const esHoyVista = i => semana===0 && i===hoyIdx();
 const MESES = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
 const fmtCorta = d => `${d.getDate()} ${MESES[d.getMonth()]}`;
+const fmtLarga = d => `${["lunes","martes","miércoles","jueves","viernes","sábado","domingo"][(d.getDay()+6)%7]} ${fmtCorta(d)}`;
 
 /* ================= Pintar ================= */
 const mqSemana = window.matchMedia("(min-width: 1000px)");
@@ -368,27 +387,36 @@ function crearTarjeta(a, dia, desdeAyer, compacta){
   if (desdeAyer) activa = true;
   else if (nocturna(a)) activa = esHoy && nowMin >= min(a.ini);
   else { const fin = a.fin ? min(a.fin) : min(a.ini)+30; activa = esHoy && nowMin>=min(a.ini) && nowMin<fin; }
-  if (activa) li.classList.add("ahora");
+  if (activa && !a.libre) li.classList.add("ahora");
+  if (a.libre) li.classList.add("libre-card");
+  const notaHtml = a.nota ? `<div class="nt">${a.libre ? "" : "📝 "}${esc(a.nota)}</div>` : "";
   const finTxt = a.fin ? esc(a.fin) + (nocturna(a) && !desdeAyer ? " <b class='mas1'>+1</b>" : "") : "";
   if (compacta){
     li.innerHTML = `
       <div class="bar" style="background:${col}"></div>
       <div class="act">
         <div class="hm">${desdeAyer ? "<span class='ayer'>desde ayer · </span>" : ""}${esc(a.ini)}${a.fin ? ` – ${finTxt}` : ""}</div>
-        <div class="nombre">${esc(a.nombre)}</div>
-        <span class="tag" style="color:${col};background:${col}22">${esc(t.nombre)}${a.fechas?" · 📅":""}</span>
+        <div class="nombre">${esc(a.nombre)}</div>${notaHtml}
+        ${a.libre ? "" : `<span class="tag" style="color:${col};background:${col}22">${esc(t.nombre)}${a.fechas?" · 📅":""}${a.origen?" · cambiado":""}</span>`}
       </div>
       <div class="emoji" aria-hidden="true">${esc(a.emoji || t.emoji)}</div>`;
   } else {
     li.innerHTML = `
       <div class="bar" style="background:${col}"></div>
       <div class="hora">${desdeAyer ? "<span class='ayer'>desde ayer</span>" : ""}${esc(a.ini)}${a.fin?`<span>${finTxt}</span>`:""}</div>
-      <div class="act"><div class="nombre">${esc(a.nombre)}</div>
-        <span class="tag" style="color:${col};background:${col}22">${esc(t.nombre)}${a.fechas?" · 📅":""}</span></div>
+      <div class="act"><div class="nombre">${esc(a.nombre)}</div>${notaHtml}
+        ${a.libre ? "" : `<span class="tag" style="color:${col};background:${col}22">${esc(t.nombre)}${a.fechas?" · 📅":""}${a.origen?" · cambiado":""}</span>`}</div>
       <div class="emoji" aria-hidden="true">${esc(a.emoji || t.emoji)}</div>`;
   }
   li.title = editor ? "Tocar para editar" : "";
-  li.onclick = ()=>{ if(!editor) return; ui.dia = dia; saveUI(); if(!modoSemana()) render(); abrirActividad(a.id); };
+  // fecha concreta de esta tarjeta (para «solo este día»)
+  const fechaT = desdeAyer ? (()=>{ const f = fechaDia(hoyIdx(), 0); f.setDate(f.getDate()-1); return f; })() : fechaDia(dia);
+  li.onclick = ()=>{
+    if(!editor) return;
+    if (desdeAyer && dia > hoyIdx()) semana -= 1;
+    ui.dia = dia; saveUI(); if(!modoSemana()) render();
+    abrirActividad(a.id, null, fechaT);
+  };
   return li;
 }
 
@@ -559,7 +587,7 @@ function renderAno(p){
   if (!refAno) refAno = hoy.getFullYear();
   // tipos con fechas concretas de esta persona
   const conFechas = new Map();
-  p.dias.forEach(l=>l.forEach(a=>{ if (a.fechas){ const t = tipo(a.tipo); conFechas.set(t.id||"", t); } }));
+  p.dias.forEach(l=>l.forEach(a=>{ if (a.fechas && !a.libre){ const t = tipo(a.tipo); conFechas.set(t.id||"", t); } }));
   let total = 0;
   const cont = document.createElement("div"); cont.className = "ano";
   for (let m=0; m<12; m++){
@@ -577,7 +605,9 @@ function renderAno(p){
       const fe = p.dias[idxDe(f)].filter(a=>a.fechas && ocurre(a, f));
       const s = document.createElement("button"); s.type = "button"; s.className = "ano-d" + (mismoDia(f,hoy) ? " hoy" : "") + (idxDe(f)>4 ? " finde" : "");
       s.textContent = d;
-      if (fe.length){ const c = safeColor(tipo(fe[0].tipo).color); s.style.background = c; s.style.color = "#fff"; total++; }
+      const fT = fe.filter(a=>!a.libre);
+      if (fT.length){ const c = safeColor(tipo(fT[0].tipo).color); s.style.background = c; s.style.color = "#fff"; total++; if (fT.some(a=>a.origen)) s.classList.add("cambiado"); }
+      else if (fe.length){ s.classList.add("libre-d"); s.title = fe[0].nombre; }
       s.onclick = ()=>irAFecha(f);
       g.appendChild(s);
     }
@@ -694,15 +724,128 @@ function selectorEmoji(cont, valor, onCambio, plegado){
   return { set(v){ input.value = v; marcar(); }, get(){ return input.value.trim(); } };
 }
 
+/* ---------- Cambiar solo un día (libre / otro horario) ---------- */
+const MOTIVOS = ["Disponible","Vacaciones","Permiso","Asuntos propios","Enfermedad"];
+function abrirSoloDia(orig, fecha, existente){
+  const p = persona(); if (!p) return;
+  const f = iso(fecha), diaIdx = idxDe(fecha), pid = p.id, oid = orig.id;
+  let modoD = existente ? (existente.libre ? "libre" : "horas") : "libre";
+  let motivo = existente && existente.libre ? existente.nombre : "Disponible";
+  const otroMotivo = !MOTIVOS.includes(motivo);
+  const t = tipo(orig.tipo);
+  abrir(`
+    <h3>Cambiar solo el ${esc(fmtLarga(fecha))}</h3>
+    <div class="vistas seg"><button type="button" aria-pressed="true">Solo este día</button><button type="button" id="segTodas" aria-pressed="false">${orig.fechas ? "Todas las fechas" : "Todas las semanas"}</button></div>
+    <div class="sd-orig"><span>${esc(orig.emoji || t.emoji)}</span><div><b>${esc(orig.nombre)}</b><small>Horario normal: ${esc(orig.ini)}${orig.fin ? "–" + esc(orig.fin) + (nocturna(orig) ? " (+1)" : "") : ""}</small></div></div>
+    ${existente ? `<div class="aviso-fechas">Este día ya tiene un cambio: <b>${existente.libre ? "🌴 " + esc(existente.nombre) : "⏱️ " + esc(existente.ini) + (existente.fin ? "–" + esc(existente.fin) : "")}</b>${existente.nota && !existente.libre ? " · " + esc(existente.nota) : ""}</div>` : ""}
+    <label class="f">¿Qué cambia ese día?</label>
+    <div class="sd-modos" id="sdModos">
+      <button type="button" data-m="libre"><span>🌴</span>Día libre</button>
+      <button type="button" data-m="horas"><span>⏱️</span>Otro horario</button>
+    </div>
+    <div id="sdLibre">
+      <label class="f">Motivo</label>
+      <div class="opciones" id="sdMot"></div>
+      <input type="text" id="sdOtro" maxlength="40" placeholder="Escribe el motivo" style="margin-top:8px;display:none">
+    </div>
+    <div id="sdHoras">
+      <div class="fila">
+        <div><label class="f" for="sdIni">Empieza</label><input type="time" id="sdIni"></div>
+        <div><label class="f" for="sdFin">Termina</label><input type="time" id="sdFin"></div>
+      </div>
+      <div class="nota" id="sdNoche"></div>
+      <label class="f" for="sdNota">Nota (opcional)</label>
+      <input type="text" id="sdNota" maxlength="60" placeholder="Ej.: Permiso médico">
+    </div>
+    <div class="err" id="sdErr"></div>
+    ${existente ? `<div class="acciones"><button type="button" class="btn" id="sdRest">↩️ Volver al horario normal</button></div>` : ""}
+    <div class="pie">
+      <button type="button" class="btn" id="sdCancel">Cancelar</button>
+      <button type="button" class="btn pri" id="sdOk">Guardar</button>
+    </div>`);
+  $("segTodas").onclick = ()=>abrirActividad(oid, null, fecha, "todas");
+  const mw = $("sdMot");
+  const pintarMotivos = ()=>{
+    mw.innerHTML = "";
+    [...MOTIVOS, "Otro…"].forEach(m=>{
+      const b = document.createElement("button"); b.type="button"; b.className="op"; b.textContent = m;
+      const esOtro = m === "Otro…";
+      b.setAttribute("aria-pressed", esOtro ? !MOTIVOS.includes(motivo) : motivo===m);
+      b.onclick = ()=>{ motivo = esOtro ? ($("sdOtro").value.trim() || "") : m; pintarMotivos(); };
+      mw.appendChild(b);
+    });
+    $("sdOtro").style.display = MOTIVOS.includes(motivo) ? "none" : "block";
+  };
+  if (otroMotivo) $("sdOtro").value = motivo;
+  $("sdOtro").oninput = ()=>{ motivo = $("sdOtro").value.trim(); };
+  pintarMotivos();
+  $("sdIni").value = existente && !existente.libre ? existente.ini : orig.ini;
+  $("sdFin").value = existente && !existente.libre ? (existente.fin||"") : (orig.fin||"");
+  $("sdNota").value = existente && !existente.libre ? (existente.nota||"") : "";
+  const noche = ()=>{ const i=$("sdIni").value, e=$("sdFin").value; $("sdNoche").textContent = (i && e && min(e) < min(i)) ? "🌙 Termina al día siguiente" : ""; };
+  $("sdIni").oninput = $("sdFin").oninput = noche; noche();
+  const pintarModo = ()=>{
+    [...$("sdModos").children].forEach(b=>b.setAttribute("aria-pressed", b.dataset.m===modoD));
+    $("sdLibre").style.display = modoD==="libre" ? "" : "none";
+    $("sdHoras").style.display = modoD==="horas" ? "" : "none";
+  };
+  [...$("sdModos").children].forEach(b=>b.onclick = ()=>{ modoD = b.dataset.m; pintarModo(); });
+  pintarModo();
+  $("sdCancel").onclick = cerrar;
+  const quitarCambio = (pp)=>{
+    pp.dias[diaIdx] = pp.dias[diaIdx].filter(x=>!(x.origen===oid && Array.isArray(x.fechas) && x.fechas[0]===f));
+  };
+  if ($("sdRest")) $("sdRest").onclick = ()=>{
+    cambiar(s=>{
+      const pp = s.personas.find(x=>x.id===pid); if (!pp) return;
+      quitarCambio(pp);
+      const o = pp.dias[diaIdx].find(x=>x.id===oid);
+      if (o && o.excepto){ o.excepto = o.excepto.filter(x=>x!==f); if (!o.excepto.length) delete o.excepto; }
+    });
+    cerrar(); estado("Horario normal restaurado ✓");
+  };
+  $("sdOk").onclick = ()=>{
+    const err = $("sdErr");
+    let nueva;
+    const nid = "d" + uid();
+    if (modoD === "libre"){
+      if (!motivo) return err.textContent = "Escribe el motivo.";
+      nueva = {id:nid, origen:oid, libre:true, fechas:[f], ini:orig.ini, fin:orig.fin||"", nombre:motivo, tipo:"", emoji:"🌴", nota:`Sin ${orig.nombre}`};
+    } else {
+      const ini = $("sdIni").value, fin = $("sdFin").value;
+      if (!ini) return err.textContent = "Pon la hora de inicio.";
+      if (fin && fin === ini) return err.textContent = "La hora de fin no puede ser igual a la de inicio.";
+      nueva = {id:nid, origen:oid, fechas:[f], ini, fin, nombre:orig.nombre, tipo:orig.tipo||"", emoji:orig.emoji||"", nota:$("sdNota").value.trim()};
+      if (!nueva.nota) delete nueva.nota;
+    }
+    cambiar(s=>{
+      const pp = s.personas.find(x=>x.id===pid); if (!pp) return;
+      const o = pp.dias[diaIdx].find(x=>x.id===oid); if (!o) return;
+      quitarCambio(pp);
+      o.excepto = [...new Set([...(o.excepto||[]), f])].sort();
+      if (!pp.dias[diaIdx].some(x=>x.id===nid)) pp.dias[diaIdx].push(nueva);
+      pp.dias[diaIdx].sort((x,y)=>min(x.ini)-min(y.ini));
+    });
+    cerrar(); estado(modoD==="libre" ? `🌴 ${fmtCorta(fecha)}: ${motivo}` : "Horario de ese día cambiado ✓");
+  };
+}
+
 /* ---------- Actividad ---------- */
 // Las actividades con fechas importadas existen una vez por día de la semana: se editan/borran juntas
-const mismaSerie = (x, a) => !!(x.fechas && a.fechas && x.ini===a.ini && (x.fin||"")===(a.fin||"") && x.nombre===a.nombre && (x.tipo||"")===(a.tipo||""));
+const mismaSerie = (x, a) => !!(x.fechas && a.fechas && !x.origen && !a.origen && x.ini===a.ini && (x.fin||"")===(a.fin||"") && x.nombre===a.nombre && (x.tipo||"")===(a.tipo||""));
 // borrador: datos del formulario guardados al ir a crear un tipo y volver
-function abrirActividad(actId, borrador){
+function abrirActividad(actId, borrador, fecha, modo){
   const p = persona(); if(!p) return;
   const editando = !!actId;
   const a = editando ? p.dias[ui.dia].find(x=>x.id===actId) : null;
   if (editando && !a) return;
+  if (editando && !fecha) fecha = fechaDia(ui.dia);
+  // Cambios de un día: se abren con su actividad original
+  if (editando && a.origen && !borrador){
+    const o = p.dias[ui.dia].find(x=>x.id===a.origen);
+    if (o) return abrirSoloDia(o, fecha, a);
+  }
+  if (editando && recurrente(a) && modo !== "todas" && !borrador) return abrirSoloDia(a, fecha, null);
   const t0 = state.tipos[0];
   const b0 = borrador || {};
   const d = b0.d || (a ? clone(a) : {ini:"",fin:"",nombre:"",tipo:t0?.id||"",emoji:t0?.emoji||""});
@@ -710,6 +853,7 @@ function abrirActividad(actId, borrador){
   const diasSel = new Set(b0.dias || (editando ? [] : [ui.dia]));
   abrir(`
     <h3>${editando ? "Editar actividad" : "Nueva actividad"}</h3>
+    ${editando && recurrente(a) ? `<div class="vistas seg"><button type="button" id="segSolo" aria-pressed="false">Solo el ${esc(fmtLarga(fecha))}</button><button type="button" aria-pressed="true">${a.fechas ? "Todas las fechas" : "Todas las semanas"}</button></div>` : ""}
     <form id="f" novalidate>
       <label class="f" for="fNombre">Actividad</label>
       <input type="text" id="fNombre" maxlength="60" placeholder="Ej.: Natación" enterkeyhint="done">
@@ -733,6 +877,7 @@ function abrirActividad(actId, borrador){
       </div>
     </form>`);
   $("fNombre").value = d.nombre; $("fIni").value = d.ini; $("fFin").value = d.fin || "";
+  if ($("segSolo")) $("segSolo").onclick = ()=>abrirSoloDia(a, fecha, null);
   const nota = ()=>{
     const i = $("fIni").value, f = $("fFin").value;
     $("fNota").textContent = (i && f && min(f) < min(i)) ? "🌙 Termina al día siguiente" : "";
@@ -777,8 +922,9 @@ function abrirActividad(actId, borrador){
   if (editando) botonBorrar($("fDel"), ()=>{
     const orig = a ? clone(a) : null;
     cambiar(s=>{ const pp=s.personas.find(x=>x.id===pid); if(!pp) return;
-      if (orig && orig.fechas) pp.dias = pp.dias.map(l=>l.filter(x=>x.id!==actId && !mismaSerie(x, orig)));
-      else pp.dias[dia] = pp.dias[dia].filter(x=>x.id!==actId); });
+      if (orig && orig.fechas){ const ids = new Set(); pp.dias.forEach(l=>l.forEach(x=>{ if (x.id===actId || mismaSerie(x, orig)) ids.add(x.id); }));
+        pp.dias = pp.dias.map(l=>l.filter(x=>!ids.has(x.id) && !ids.has(x.origen))); }
+      else pp.dias[dia] = pp.dias[dia].filter(x=>x.id!==actId && x.origen!==actId); });
     cerrar();
   });
   $("f").onsubmit = e=>{
@@ -799,8 +945,8 @@ function abrirActividad(actId, borrador){
         if (i>=0){
           const viejo = clone(pp.dias[dia][i]);
           if (viejo.fechas){
-            pp.dias.forEach(l=>l.forEach((x,k)=>{ if (x.id===actId || mismaSerie(x, viejo)) l[k] = {...nuevo, id:x.id, fechas:x.fechas}; }));
-          } else pp.dias[dia][i] = {...nuevo, id:actId};
+            pp.dias.forEach(l=>l.forEach((x,k)=>{ if (x.id===actId || mismaSerie(x, viejo)) l[k] = {...nuevo, id:x.id, fechas:x.fechas, ...(x.excepto ? {excepto:x.excepto} : {})}; }));
+          } else pp.dias[dia][i] = {...nuevo, id:actId, ...(viejo.excepto ? {excepto:viejo.excepto} : {}), ...(viejo.fechas ? {fechas:viejo.fechas} : {}), ...(viejo.origen ? {origen:viejo.origen} : {}), ...(viejo.nota ? {nota:viejo.nota} : {})};
         }
       }
       dias.forEach((dd,k)=>{ if(!pp.dias[dd].some(x=>x.id===copias[k])) pp.dias[dd].push({...nuevo, id:copias[k]}); });
@@ -1108,13 +1254,13 @@ function estadoAhora(p){
   const n = now(), m = n.getHours()*60 + n.getMinutes(), d = hoyIdx(), ay = (d+6)%7;
   const fHoy = fechaDia(d, 0), fAyer = new Date(fHoy); fAyer.setDate(fAyer.getDate()-1);
   const actuales = [];
-  p.dias[ay].forEach(a=>{ if (nocturna(a) && m < min(a.fin) && ocurre(a, fAyer)) actuales.push(a); });
-  p.dias[d].filter(a=>ocurre(a, fHoy)).forEach(a=>{
+  p.dias[ay].forEach(a=>{ if (!a.libre && nocturna(a) && m < min(a.fin) && ocurre(a, fAyer)) actuales.push(a); });
+  p.dias[d].filter(a=>!a.libre && ocurre(a, fHoy)).forEach(a=>{
     if (nocturna(a)) { if (m >= min(a.ini)) actuales.push(a); return; }
     const fin = a.fin ? min(a.fin) : min(a.ini)+30;
     if (m >= min(a.ini) && m < fin) actuales.push(a);
   });
-  const siguiente = p.dias[d].filter(a=>ocurre(a, fHoy) && min(a.ini) > m && !actuales.includes(a)).sort((x,y)=>min(x.ini)-min(y.ini))[0] || null;
+  const siguiente = p.dias[d].filter(a=>!a.libre && ocurre(a, fHoy) && min(a.ini) > m && !actuales.includes(a)).sort((x,y)=>min(x.ini)-min(y.ini))[0] || null;
   return { actuales, siguiente };
 }
 function abrirAhora(){
@@ -1175,7 +1321,7 @@ function generarICS(personas, incluir, aviso, hasta){
   const until = `${ay}${pad(am)}${pad(ad)}T225959Z`;
   let n = 0;
   personas.forEach(p=>p.dias.forEach((lista, di)=>lista.forEach(a=>{
-    if (!incluir(p, a)) return;
+    if (a.libre || !incluir(p, a)) return;
     const t = tipo(a.tipo);
     const titulo = `${a.emoji || t.emoji || ""} ${a.nombre}${personas.length > 1 ? " · " + p.nombre : ""}`.trim();
     const limite = new Date(ay, am-1, ad);
@@ -1183,7 +1329,7 @@ function generarICS(personas, incluir, aviso, hasta){
     let inicios;
     if (Array.isArray(a.fechas)){
       inicios = a.fechas.map(f=>{ const [y,m,dd]=f.split("-").map(Number); return new Date(y,m-1,dd); })
-        .filter(f=>(f.getDay()+6)%7===di && f>=hoy && f<=limite);
+        .filter(f=>(f.getDay()+6)%7===di && f>=hoy && f<=limite && ocurre(a, f));
     } else {
       const ini = new Date(hoy); ini.setDate(hoy.getDate() + ((di - hoyIdx() + 7) % 7));
       inicios = ini <= limite ? [ini] : [];
@@ -1197,7 +1343,10 @@ function generarICS(personas, incluir, aviso, hasta){
         `DTSTAMP:${stamp}`,
         `DTSTART;TZID=Europe/Madrid:${fechaLocal(ini, a.ini)}`,
         `DTEND;TZID=Europe/Madrid:${fechaLocal(finD, finHHMM)}`);
-      if (!a.fechas) L.push(`RRULE:FREQ=WEEKLY;UNTIL=${until}`);
+      if (!a.fechas){
+        L.push(`RRULE:FREQ=WEEKLY;UNTIL=${until}`);
+        (a.excepto||[]).forEach(x=>{ const [y,m,dd] = x.split("-").map(Number); L.push(`EXDATE;TZID=Europe/Madrid:${fechaLocal(new Date(y,m-1,dd), a.ini)}`); });
+      }
       L.push("SUMMARY:" + icsTxt(titulo),
         "DESCRIPTION:" + icsTxt(`${p.nombre}${t.id ? " · " + t.nombre : ""}`),
         "CATEGORIES:" + icsTxt(t.nombre));
